@@ -22,7 +22,13 @@ from .business.groups import (
     update_group,
 )
 from .business.poll import run_once, status_payload
-from .business.settings import platform_id, poll_seconds, timeout_seconds, user_agent
+from .business.settings import (
+    platform_id,
+    poll_seconds,
+    proxy,
+    timeout_seconds,
+    user_agent,
+)
 from .data.client import ResetClient
 from .data.group_store import GroupStore
 from .data.seen_store import SeenStore
@@ -85,8 +91,12 @@ class CodexResetPlugin(Star):
         self._task.cancel()
 
     def _client(self) -> ResetClient:
-        """按当前配置建一个只读客户端。"""
-        return ResetClient(user_agent(self.config), timeout_seconds(self.config))
+        """按当前配置建一个只读客户端。代理留空时跟随全局。"""
+        return ResetClient(
+            user_agent(self.config),
+            timeout_seconds(self.config),
+            proxy=proxy(self.config),
+        )
 
     async def _poll_loop(self) -> None:
         """按来源允许的间隔轮询。取消任务时退出。"""

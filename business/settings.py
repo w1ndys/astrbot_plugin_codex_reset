@@ -44,12 +44,17 @@ def poll_seconds(config: object) -> int:
 
 
 def timeout_seconds(config: object) -> int:
-    """HTTP 超时。小于 1 秒没有意义，抬回 20。"""
-    value = get_int(config, "http_timeout_seconds", 20)
-    # 0 或负数会让请求立刻失败
+    """HTTP 超时。小于 1 秒没有意义，抬回 40。"""
+    value = get_int(config, "http_timeout_seconds", 40)
+    # 0 或负数会让请求立刻失败，回退到 40 秒
     if value < 1:
-        return 20
+        return 40
     return value
+
+
+def proxy(config: object) -> str:
+    """HTTP 代理地址。留空表示跟随 AstrBot 全局代理。"""
+    return get_str(config, "proxy", "")
 
 
 def user_agent(config: object) -> str:

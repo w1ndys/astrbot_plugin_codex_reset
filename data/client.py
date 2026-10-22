@@ -55,10 +55,14 @@ def read_retry_after(header_value: object) -> int:
 class ResetClient:
     """拉取时间线和预测。调用方注入 fetch 时可脱离网络测试。"""
 
-    def __init__(self, user_agent: str, timeout_seconds: int, fetch=None) -> None:
+    def __init__(
+        self, user_agent: str, timeout_seconds: int, fetch=None, proxy: str = ""
+    ) -> None:
+        """记下请求头、超时和代理。代理留空时跟随 AstrBot 全局设置。"""
         self.user_agent = user_agent
         self.timeout_seconds = timeout_seconds
         self._fetch = fetch
+        self.proxy = proxy
 
     async def load(self) -> LoadResult:
         """拉两个只读接口。任一失败都不把半份数据交给判定。"""
@@ -79,9 +83,15 @@ class ResetClient:
         headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
         timeout = aiohttp.ClientTimeout(total=self.timeout_seconds)
         url = API_ORIGIN + path
+        # 插件里配了代理就以它为准，不再读全局环境变量
+        proxy = self.proxy or None
+        # 留空时让 aiohttp 读环境变量，沿用 AstrBot 全局 http_proxy
+        trust_env = not self.proxy
         try:
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(url, headers=headers) as resp:
+            async with aiohttp.ClientSession(
+                timeout=timeout, trust_env=trust_env
+            ) as session:
+                async with session.get(url, headers=headers, proxy=proxy) as resp:
                     return await _read_response(resp)
         except aiohttp.ClientError as exc:
             return 0, None, 0, 0, "请求失败：" + type(exc).__name__

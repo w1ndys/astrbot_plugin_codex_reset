@@ -14,8 +14,14 @@
   "http_timeout_seconds": {
     "description": "请求超时（秒）",
     "type": "int",
-    "default": 20,
-    "hint": "超时后本轮不算重置，下一轮再拉。"
+    "default": 40,
+    "hint": "每个接口单次请求的总超时，两个接口各自计算。超时后本轮不算重置，下一轮再拉。"
+  },
+  "proxy": {
+    "description": "HTTP 代理",
+    "type": "string",
+    "default": "",
+    "hint": "形如 http://主机:端口。填写后只走这里，改完重载插件生效；留空则沿用 AstrBot 全局 http_proxy，需重启 AstrBot 才生效。"
   },
   "user_agent": {
     "description": "请求 User-Agent",
