@@ -146,7 +146,6 @@ export default function SubscriptionsView() {
         </Space>
       ),
     },
-    { title: "备注", dataIndex: "remark", render: (value: string) => value || "-" },
     {
       title: "启用",
       dataIndex: "enabled",
@@ -187,14 +186,14 @@ export default function SubscriptionsView() {
           </Button>
         }
       >
-        <p className="hint">开启或关闭时会向对应会话发送确认通知。只改备注不发通知。</p>
+        <p className="hint">开启或关闭时会向对应会话发送确认通知。</p>
         <Table
           rowKey="id"
           columns={columns}
           dataSource={items}
           loading={loading}
           pagination={false}
-          scroll={{ x: 780 }}
+          scroll={{ x: 640 }}
         />
       </Card>
       <Modal
