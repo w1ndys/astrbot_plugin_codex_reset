@@ -48,7 +48,7 @@ AstrBot 插件 `astrbot_plugin_codex_reset` `0.1.0`。只读请求 [codex-reset.
 
 源码在 `dashboard/`，React 19 + antd 6 + Vite 8 + TypeScript 6（不引 Tailwind）。打包成一份 IIFE 输出到 `pages/monitor/`，宿主只加载产物，运行时不需要 Node。构建用 Node 24 LTS。
 
-- 订阅管理显示宿主别名、完整会话 ID、备注与开关。开关立即保存，通知失败会在页面提示。
+- 订阅管理在同一列显示宿主别名和可复制的完整会话 ID。备注仅在新增和编辑时显示。开关立即保存，通知失败会在页面提示。
 - 轮询状态：只读最近一轮的结果，不额外请求来源。
 
 主题跟随宿主注入的 `<html data-theme>`，用 antd 的明暗算法；时间按访问者本地时区显示并标出偏移，悬停可以看到后端 UTC 原值。
