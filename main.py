@@ -1,49 +1,37 @@
-# 入口层：注册 WebUI 接口、记下已配置群的会话，并按轮询结果推送。
-# 不注册群口令。开哪些群只在 WebUI 增删改查。
-
+# 入口层：注册订阅接口，按完整会话 ID 发送重置与开关通知。
 import asyncio
 from pathlib import Path
 
 from astrbot.api import logger
-from astrbot.api.event import AstrMessageEvent, MessageChain, filter
+from astrbot.api.event import MessageChain
 from astrbot.api.star import Context, Star, StarTools
 from astrbot.api.web import error_response, json_response, request
 
-from .business.groups import (
-    add_group,
-    delete_group,
-    list_payload,
-    push_targets,
-    remember_origin,
-    row_payload,
-    session_umo,
-    stored_enabled,
-    switch_notice_text,
-    update_group,
-)
 from .business.poll import run_once, status_payload
+from .business.session import parse_session, resolve_display_name, to_message_session
 from .business.settings import (
-    platform_id,
     poll_seconds,
     proxy,
     timeout_seconds,
     user_agent,
 )
+from .business.subscriptions import remove, save
 from .data.client import ResetClient
-from .data.group_store import GroupStore
 from .data.seen_store import SeenStore
+from .data.subscription_store import init_subscriptions, list_subscriptions
 from .entity.constants import DB_FILE_NAME, PLUGIN_NAME
 from .entity.record import MonitorStatus
 
 
 class CodexResetPlugin(Star):
-    """轮询 Codex 重置来源，推送到 WebUI 里开启的群。"""
+    """轮询 Codex 重置来源，推送到 WebUI 里开启的会话。"""
 
     def __init__(self, context: Context, config=None) -> None:
         super().__init__(context)
         self.config = config
-        db_path = Path(StarTools.get_data_dir()) / DB_FILE_NAME
-        self.groups = GroupStore(db_path)
+        db_path = Path(StarTools.get_data_dir(PLUGIN_NAME)) / DB_FILE_NAME
+        self.db_path = db_path
+        init_subscriptions(db_path)
         self.seen = SeenStore(db_path)
         self.status = MonitorStatus()
         self._task = asyncio.create_task(self._poll_loop())
@@ -53,28 +41,28 @@ class CodexResetPlugin(Star):
     def _register_pages(self) -> None:
         """注册页面用的增删改查和状态接口。路由必须带插件名前缀。"""
         self.context.register_web_api(
-            f"/{PLUGIN_NAME}/groups",
-            self.page_list_groups,
+            f"/{PLUGIN_NAME}/subscriptions",
+            self.page_list_subscriptions,
             ["GET"],
-            "列出监控群",
+            "列出会话订阅",
         )
         self.context.register_web_api(
-            f"/{PLUGIN_NAME}/groups",
-            self.page_add_group,
+            f"/{PLUGIN_NAME}/subscriptions",
+            self.page_add_subscription,
             ["POST"],
-            "新增监控群",
+            "新增会话订阅",
         )
         self.context.register_web_api(
-            f"/{PLUGIN_NAME}/groups/update",
-            self.page_update_group,
+            f"/{PLUGIN_NAME}/subscriptions/update",
+            self.page_update_subscription,
             ["POST"],
-            "修改监控群",
+            "修改会话订阅",
         )
         self.context.register_web_api(
-            f"/{PLUGIN_NAME}/groups/delete",
-            self.page_delete_group,
+            f"/{PLUGIN_NAME}/subscriptions/delete",
+            self.page_delete_subscription,
             ["POST"],
-            "删除监控群",
+            "删除会话订阅",
         )
         self.context.register_web_api(
             f"/{PLUGIN_NAME}/status",
@@ -123,112 +111,90 @@ class CodexResetPlugin(Star):
         return wait
 
     async def _push_all(self, messages: list) -> None:
-        """把文案发到当前可推送的群。某个群失败不影响其它群。"""
-        targets = push_targets(self.groups.list_rows(), platform_id(self.config))
-        # 没有可推送的群就只记在库里，避免以后补推历史
-        if not targets:
-            logger.info("[codex_reset] 有新重置，但没有可推送的群")
-            return
-        for group_id, umo in targets:
-            await self._push_one(group_id, umo, messages)
+        """只向已开启的完整会话广播，单个目标失败不影响其余目标。"""
+        targets = await asyncio.to_thread(list_subscriptions, self.db_path, True)
+        for row in targets:
+            for text in messages:
+                await self._send(row.session, text)
 
-    async def _push_one(self, group_id: str, umo: str, messages: list) -> None:
-        """向一个会话逐条发送。失败只记日志，不回滚已见位置。"""
-        for text in messages:
-            try:
-                await self.context.send_message(umo, MessageChain().message(text))
-            except Exception as exc:
-                logger.warning(
-                    "[codex_reset] 推送到群 %s 失败：%s",
-                    group_id,
-                    type(exc).__name__,
-                )
-
-    @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE)
-    async def on_group_message(self, event: AstrMessageEvent):
-        """已配置的群来消息时记下真实会话。不回复，也不拦 LLM。"""
-        group_id = event.get_group_id()
-        # 私聊或拿不到群号的事件不记
-        if not group_id:
-            return
-        umo = getattr(event, "unified_msg_origin", "") or ""
-        await remember_origin(self.groups, str(group_id), str(umo))
-
-    async def page_list_groups(self):
-        """页面列出全部监控群。"""
-        rows = list_payload(self.groups.list_rows(), platform_id(self.config))
-        return json_response({"groups": rows})
-
-    async def page_add_group(self):
-        """页面新增一群。校验失败不写库。开着就通知该群。"""
-        payload = await request.json(default={})
-        result = await add_group(
-            self.groups,
-            str(payload.get("group_id", "")).strip(),
-            str(payload.get("remark", "")).strip(),
-            _read_enabled(payload, True),
-        )
-        # 不合格或重复时把原因还给页面
-        if result.error:
-            return error_response(result.error, status_code=400)
-        notice = await self._announce_switch(False, result.row)
-        return json_response(_saved_payload(result.row, platform_id(self.config), notice))
-
-    async def page_update_group(self):
-        """页面改备注和开关。群号不变。开关变化时通知该群。"""
-        payload = await request.json(default={})
-        group_id = str(payload.get("group_id", "")).strip()
-        was_enabled = stored_enabled(self.groups, group_id)
-        result = await update_group(
-            self.groups,
-            group_id,
-            str(payload.get("remark", "")).strip(),
-            _read_enabled(payload, False),
-        )
-        # 没有这个群或备注不合法时不改库，也不发通知
-        if result.error:
-            return error_response(result.error, status_code=400)
-        notice = await self._announce_switch(was_enabled, result.row)
-        return json_response(_saved_payload(result.row, platform_id(self.config), notice))
-
-    async def _announce_switch(self, was_enabled: bool, row) -> str:
-        """开关变了就发到该群。发不出时返回页面上要显示的说明。"""
-        text = switch_notice_text(was_enabled, row.enabled)
-        # 只改备注不发，避免每次保存都刷群
-        if not text:
-            return ""
-        umo = session_umo(row, platform_id(self.config))
-        # 没有会话就无法告知，状态仍然已经保存
-        if not umo:
-            return "群状态已保存，但没有可用会话，群里没有发出通知。请先填写平台 ID。"
+    async def _send(self, session: str, text: str) -> bool:
+        """通过宿主会话对象发送，避免含冒号的实例 ID 被重新拆分。"""
         try:
-            await self.context.send_message(umo, MessageChain().message(text))
+            target = to_message_session(parse_session(session))
+            ok = await self.context.send_message(target, MessageChain().message(text))
+            # 宿主找不到目标实例时也可能直接返回 False。
+            if not ok:
+                logger.warning("[codex_reset] 会话 %s 推送失败", session)
+            return bool(ok)
         except Exception as exc:
-            return "群状态已保存，但通知发送失败：" + type(exc).__name__
-        return ""
+            # 适配器异常可能含凭据，只记录异常类型。
+            logger.warning("[codex_reset] 会话 %s 推送异常：%s", session, type(exc).__name__)
+            return False
 
-    async def page_delete_group(self):
-        """页面删除一群。"""
+    async def page_list_subscriptions(self):
+        """会话名称取宿主别名，不覆盖管理员填的备注。"""
+        rows = await asyncio.to_thread(list_subscriptions, self.db_path)
+        names = await self._load_session_names([row.session for row in rows])
+        items = []
+        for row in rows:
+            items.append({
+                "id": row.id,
+                "session": row.session,
+                "display_name": names[row.session],
+                "remark": row.remark,
+                "enabled": row.enabled,
+            })
+        return json_response({"subscriptions": items})
+
+    async def _load_session_names(self, sessions: list[str]) -> dict[str, str]:
+        """批量读取 AstrBot 的 UMO 别名；不可用时全部回退到会话 ID。"""
+        names = {session: session for session in sessions}
+        # 没有订阅时不需要查询宿主数据库
+        if not sessions:
+            return names
+        try:
+            aliases = await self.context.get_db().get_umo_aliases(sessions)
+        except Exception:
+            # 名称只用于展示，读取失败不能阻断订阅管理页
+            logger.warning("读取会话展示名失败，回退到完整会话 ID")
+            return names
+        for alias in aliases:
+            names[alias.umo] = resolve_display_name(
+                alias.umo,
+                alias.user_alias,
+                alias.auto_name,
+            )
+        return names
+
+    async def page_add_subscription(self):
+        """在页面新增订阅。"""
+        return await self._save_subscription(editing=False)
+
+    async def page_update_subscription(self):
+        """在页面修改目标、备注或开关。"""
+        return await self._save_subscription(editing=True)
+
+    async def _save_subscription(self, *, editing: bool):
+        """保存成功后按需发送确认，发送失败不回滚用户设置。"""
         payload = await request.json(default={})
-        result = await delete_group(self.groups, str(payload.get("group_id", "")).strip())
-        # 没有这个群时告诉页面，不当成成功
-        if result.error:
-            return error_response(result.error, status_code=400)
+        try:
+            session, text = await save(self.db_path, payload, editing=editing)
+        except (TypeError, ValueError) as exc:
+            return error_response(str(exc), status_code=400)
+        notice = ""
+        # 只改备注不发消息。宿主不能投递时要明确告诉操作者。
+        if text and not await self._send(session, text):
+            notice = "订阅已保存，但通知发送失败，请检查会话 ID 和平台连接。"
+        return json_response({"notice": notice})
+
+    async def page_delete_subscription(self):
+        """删除页面指定的订阅。"""
+        try:
+            await remove(self.db_path, await request.json(default={}))
+        except (TypeError, ValueError) as exc:
+            return error_response(str(exc), status_code=400)
         return json_response({"deleted": True})
 
     async def page_status(self):
         """页面看最近一轮轮询。不额外打来源，避免突破每分钟 1 次。"""
         return json_response(status_payload(self.seen, self.status, None))
-
-
-def _read_enabled(payload: dict, default: bool) -> bool:
-    """读页面提交的开关。缺字段时用调用方给的默认。"""
-    # 页面没传这个字段，新增默认开，修改不能猜
-    if "enabled" not in payload:
-        return default
-    return bool(payload.get("enabled"))
-
-
-def _saved_payload(row, platform: str, notice: str) -> dict:
-    """保存成功后给页面的结果。notice 非空表示群里没通知到。"""
-    return {"group": row_payload(row, platform), "notice": notice}

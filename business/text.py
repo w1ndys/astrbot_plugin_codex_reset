@@ -10,7 +10,7 @@ def attribution() -> str:
 
 
 def format_reset(event: TimelineEvent) -> str:
-    """一条已宣布重置的群消息。"""
+    """一条已宣布重置的通知。"""
     summary = event.summary or "来源未提供摘要"
     url = event.url or SOURCE_URL
     when = event.announced_at or "来源未提供时间"
@@ -39,13 +39,13 @@ def format_forecast_move(old_at: str, new_at: str) -> str:
 
 
 def format_enabled() -> str:
-    """本群刚被打开时发到群里的通知。"""
-    return "本群已开启 Codex 重置监控。\n之后出现已宣布的重置时，会在这里推送。\n" + attribution()
+    """开启当前会话的订阅时发送确认。"""
+    return "本会话已开启 Codex 重置监控。\n之后出现已宣布的重置时，会在这里推送。\n" + attribution()
 
 
 def format_disabled() -> str:
-    """本群刚被关掉时发到群里的通知。"""
-    return "本群已关闭 Codex 重置监控。\n之后不会再推送重置消息。\n" + attribution()
+    """关闭当前会话的订阅时发送确认。"""
+    return "本会话已关闭 Codex 重置监控。\n之后不会再推送重置消息。\n" + attribution()
 
 
 def show_probability(value: object) -> str:

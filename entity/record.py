@@ -1,4 +1,5 @@
 # 实体层：时间线事件、预测快照、已见状态和页面行。只放数据形状。
+from dataclasses import dataclass
 
 
 class TimelineEvent:
@@ -66,22 +67,30 @@ class UpdatePlan:
         self.should_save = should_save
 
 
-class GroupRow:
-    """WebUI 里的一行开启群。没在表里就是没开启。"""
+@dataclass(frozen=True)
+class SessionTarget:
+    """AstrBot 会话 ID 拆出的平台、消息类型与会话标识。"""
 
-    def __init__(self, group_id: str, remark: str, enabled: bool, umo: str) -> None:
-        self.group_id = group_id
-        self.remark = remark
-        self.enabled = enabled
-        self.umo = umo
+    # 平台实例标识；允许自身包含冒号
+    platform_id: str
+    # 消息类型，例如 GroupMessage、FriendMessage
+    message_type: str
+    # 该平台内的会话标识
+    session_id: str
+
+    def __str__(self) -> str:
+        """还原成可保存、可展示的完整 AstrBot 会话 ID。"""
+        return f"{self.platform_id}:{self.message_type}:{self.session_id}"
 
 
-class ActionResult:
-    """增删改的结果。error 非空时页面要显示失败，不能当成功。"""
+@dataclass(frozen=True)
+class Subscription:
+    """按完整会话 ID 唯一，数字行号用于编辑时定位原记录。"""
 
-    def __init__(self, error: str, row: GroupRow | None) -> None:
-        self.error = error
-        self.row = row
+    id: int
+    session: str
+    remark: str
+    enabled: bool
 
 
 class MonitorStatus:

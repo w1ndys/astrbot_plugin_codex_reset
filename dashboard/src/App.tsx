@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { App as AntdApp, ConfigProvider, Tabs, theme } from "antd";
 import { PAGE_TABS } from "./nav";
 import { readIsDark } from "./theme";
-import { GroupsView } from "./views/GroupsView";
+import SubscriptionsView from "./views/SubscriptionsView";
 import { StatusView } from "./views/StatusView";
 
 export function App() {
-  const [active, setActive] = useState("groups");
+  const [active, setActive] = useState("subscriptions");
   const isDark = useMemo(() => readIsDark(), []);
   const algorithm = isDark ? theme.darkAlgorithm : theme.defaultAlgorithm;
 
@@ -20,8 +20,8 @@ export function App() {
   const items = PAGE_TABS.map((tab) => {
     // 只有两块，直接按 key 给组件；切走的面板销毁，避免带着旧值回显
     let children = null;
-    if (tab.key === "groups") {
-      children = <GroupsView />;
+    if (tab.key === "subscriptions") {
+      children = <SubscriptionsView />;
     } else if (tab.key === "status") {
       children = <StatusView />;
     }
