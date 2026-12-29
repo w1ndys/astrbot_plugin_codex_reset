@@ -1,19 +1,17 @@
-// 页面层：后端返回的数据形状。字段名与 main.py 的 row_payload / status_payload 一致。
-
-export interface GroupRow {
-  group_id: string;
+// 页面层：会话订阅与轮询状态接口。
+export interface Subscription {
+  id: number;
+  session: string;
+  display_name: string;
   remark: string;
   enabled: boolean;
-  has_session: boolean;
-  can_push: boolean;
 }
 
-export interface GroupListResponse {
-  groups: GroupRow[];
+export interface SubscriptionsResponse {
+  subscriptions: Subscription[];
 }
 
-export interface SavedGroupResponse {
-  group: GroupRow;
+export interface SavedResponse {
   notice: string;
 }
 

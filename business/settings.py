@@ -64,8 +64,3 @@ def user_agent(config: object) -> str:
     if not value:
         return DEFAULT_USER_AGENT
     return value
-
-
-def platform_id(config: object) -> str:
-    """OneBot 平台实例 ID。留空就只能等群里来过消息再推。"""
-    return get_str(config, "platform_id", "")

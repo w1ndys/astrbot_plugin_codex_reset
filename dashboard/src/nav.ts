@@ -6,6 +6,6 @@ export interface PageTab {
 }
 
 export const PAGE_TABS: PageTab[] = [
-  { key: "groups", label: "监控群" },
+  { key: "subscriptions", label: "订阅管理" },
   { key: "status", label: "轮询状态" },
 ];

@@ -18,10 +18,5 @@ STATE_ANNOUNCED = "announced"
 DB_FILE_NAME = "codex_reset.db"
 PLUGIN_NAME = "astrbot_plugin_codex_reset"
 
-# 官方会话串格式是 platform_id:message_type:session_id。群消息类型固定这一段。
-GROUP_MESSAGE_TYPE = "GroupMessage"
-
-# 群号只接受数字，避免把会话串拼坏。
-GROUP_ID_MIN_LEN = 5
-GROUP_ID_MAX_LEN = 16
+# 页面备注上限。
 REMARK_MAX_LEN = 40

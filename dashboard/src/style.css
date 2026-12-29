@@ -22,6 +22,7 @@ body.is-dark {
   opacity: 0.78;
 }
 
-.section {
-  margin-bottom: 1.25rem;
+.session-id {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

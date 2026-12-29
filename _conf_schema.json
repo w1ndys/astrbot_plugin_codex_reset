@@ -1,10 +1,4 @@
 {
-  "platform_id": {
-    "description": "OneBot 平台实例 ID",
-    "type": "string",
-    "default": "",
-    "hint": "AstrBot 平台适配器的 ID，不能含冒号。填了之后，WebUI 里开启的群可以不先说话就推送。会话格式是「平台ID:GroupMessage:群号」。留空则等该群有消息后再推。"
-  },
   "poll_seconds": {
     "description": "轮询间隔（秒）",
     "type": "int",

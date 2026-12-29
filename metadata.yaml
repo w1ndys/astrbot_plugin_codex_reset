@@ -1,15 +1,13 @@
 name: astrbot_plugin_codex_reset
 display_name: Codex 重置监控
-short_desc: 轮询公开重置数据，推送到 WebUI 里开启的群
+short_desc: 轮询公开重置数据，推送到 WebUI 里开启的会话
 desc: |
   只读请求 codex-reset.com 的时间线和预测。
-  已宣布的 reset，或 forecast 的 last_reset_at 向前移动，才推送到已开启的群。
+  已宣布的 reset，或 forecast 的 last_reset_at 向前移动，才推送到已开启的会话。
   概率升高不算重置。
-  开哪些群在插件页面增删改查，不使用群口令。
+  在插件页面管理完整会话 ID，不使用聊天口令。
   展示面署 Data: codex-reset.com。
 version: 0.1.0
 author: w1ndys
 repo: https://github.com/w1ndys/astrbot_plugin_codex_reset
-astrbot_version: ">=4.13"
-support_platforms:
-  - aiocqhttp
+astrbot_version: ">=4.30.3"
